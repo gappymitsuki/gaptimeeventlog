@@ -6,15 +6,18 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "test": "turbo run test",
     "clean": "turbo run clean",
     "db:generate": "pnpm --filter database db:generate",
     "db:push": "pnpm --filter database db:push",
     "db:migrate": "pnpm --filter database db:migrate",
-    "db:studio": "pnpm --filter database db:studio"
+    "db:studio": "pnpm --filter database db:studio",
+    "analytics:summary": "tsx apps/admin/scripts/printGapSummary.ts"
   },
   "devDependencies": {
     "turbo": "^2.0.0",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "tsx": "^4.7.0"
   },
   "packageManager": "pnpm@8.15.0",
   "engines": {

@@ -518,6 +518,7 @@ export default async function NationalityAnalyticsPage() {
 pnpm dev                 # Start all apps in development mode
 pnpm build              # Build all apps for production
 pnpm lint               # Run linting across all packages
+pnpm test               # Run all tests
 
 # Database
 pnpm db:generate        # Generate Prisma client
@@ -525,9 +526,90 @@ pnpm db:push           # Push schema to database (dev)
 pnpm db:migrate        # Create and run migrations (production)
 pnpm db:studio         # Open Prisma Studio
 
+# Analytics
+pnpm analytics:summary              # Print analytics summary (last 7 days)
+pnpm analytics:summary --days=30    # Print analytics summary (last 30 days)
+
+# Testing
+pnpm --filter database test         # Run database tests
+pnpm --filter database test:watch   # Run tests in watch mode
+
 # Individual apps
 pnpm --filter @gappy/web dev
 pnpm --filter @gappy/admin dev
+```
+
+### Analytics Summary Script
+
+The `analytics:summary` script provides a quick console-based overview of key metrics:
+
+```bash
+pnpm analytics:summary
+```
+
+**Output includes:**
+- Top-level metrics (sessions, views, clicks, bookings, conversion rates)
+- Top 5 areas by clicks and completions
+- Top 5 activities by clicks and completions
+- Device breakdown (mobile, desktop, tablet)
+- Top 5 nationalities
+
+**Custom date range:**
+```bash
+pnpm analytics:summary --days=14  # Last 14 days
+pnpm analytics:summary --days=90  # Last 90 days
+```
+
+**Use cases:**
+- Quick health checks
+- Daily standup metrics
+- Sales team reports
+- Debugging event ingestion
+- Partner performance reviews
+
+### Testing
+
+The project includes basic consistency tests for the event logging system.
+
+```bash
+# Run all tests
+pnpm test
+
+# Run database tests specifically
+pnpm --filter database test
+
+# Watch mode for development
+pnpm --filter database test:watch
+```
+
+**Test Coverage:**
+- GapEvent model creation with required and optional fields
+- Device type defaults
+- JSON uiContext storage
+- Conversion rate calculations (view→click, click→complete)
+- Data integrity (lat/lng ranges, motiveTags)
+- Query performance (groupBy, distinct)
+
+**Test Database Setup:**
+Tests use the same DATABASE_URL from your .env file. For production testing, you may want to:
+1. Use a separate test database
+2. Run tests in a transaction that rolls back
+3. Use Docker for isolated test databases
+
+**Adding New Tests:**
+Create new test files in `packages/database/tests/`:
+
+```typescript
+// packages/database/tests/myFeature.test.ts
+import { describe, it, expect } from 'vitest';
+import { prisma } from '../src/index';
+
+describe('My Feature', () => {
+  it('should do something', async () => {
+    // Your test here
+    expect(true).toBe(true);
+  });
+});
 ```
 
 ## 📝 Database Migrations
