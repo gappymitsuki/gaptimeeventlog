@@ -1,0 +1,201 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// CORE MODELS (Existing)
+// ============================================================================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  nationality  String?  // ISO country code (e.g., "US", "JP", "KR")
+  language     String?  // ISO language code (e.g., "en", "ja", "ko")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  reservations Reservation[]
+  gapEvents    GapEvent[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Partner {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  venues     Venue[]
+  activities Activity[]
+
+  @@index([email])
+  @@map("partners")
+}
+
+model Venue {
+  id          String   @id @default(cuid())
+  partnerId   String
+  name        String
+  areaCode    String   // e.g., "SHIBUYA", "SHINJUKU", "ASAKUSA"
+  address     String?
+  lat         Float?
+  lng         Float?
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  partner    Partner    @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@index([partnerId])
+  @@index([areaCode])
+  @@map("venues")
+}
+
+model Activity {
+  id          String   @id @default(cuid())
+  partnerId   String
+  venueId     String?
+  title       String
+  description String?
+  areaCode    String   // e.g., "SHIBUYA", "SHINJUKU", "ASAKUSA"
+  durationMin Int      // duration in minutes (15-120)
+  price       Int      // price in JPY
+  tags        String[] // e.g., ["Local food", "Hidden gems", "Cultural"]
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  partner       Partner         @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  venue         Venue?          @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  slots         ActivitySlot[]
+  reservations  Reservation[]
+  gapEvents     GapEvent[]
+
+  @@index([partnerId])
+  @@index([venueId])
+  @@index([areaCode])
+  @@index([isActive])
+  @@map("activities")
+}
+
+model ActivitySlot {
+  id          String   @id @default(cuid())
+  activityId  String
+  startTime   DateTime
+  endTime     DateTime
+  capacity    Int
+  booked      Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  activity     Activity      @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+  gapEvents    GapEvent[]
+
+  @@index([activityId])
+  @@index([startTime])
+  @@index([isActive])
+  @@map("activity_slots")
+}
+
+model Reservation {
+  id             String   @id @default(cuid())
+  userId         String
+  activityId     String
+  activitySlotId String
+  status         String   // "PENDING", "CONFIRMED", "CANCELLED"
+  numGuests      Int      @default(1)
+  totalPrice     Int
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity     Activity     @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  activitySlot ActivitySlot @relation(fields: [activitySlotId], references: [id], onDelete: Cascade)
+  gapEvents    GapEvent[]
+
+  @@index([userId])
+  @@index([activityId])
+  @@index([activitySlotId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("reservations")
+}
+
+// ============================================================================
+// GAP-TIME EVENT LOG (New)
+// ============================================================================
+
+enum GapEventType {
+  OPEN_APP
+  VIEW_RECOMMENDATIONS
+  VIEW_ACTIVITY_DETAIL
+  CLICK_BOOK
+  COMPLETE_BOOKING
+  DISMISS_RECOMMENDATIONS
+  CHANGE_FILTERS
+}
+
+model GapEvent {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  // Session and User tracking
+  sessionId String
+  userId    String?
+
+  // Event metadata
+  eventType GapEventType
+
+  // Location context
+  areaCode String? // e.g., "SHIBUYA", "SHINJUKU", "ASAKUSA"
+  lat      Float?
+  lng      Float?
+
+  // User context
+  nationality String? // ISO country code (e.g., "US", "KR", "TH")
+  language    String? // ISO language code (e.g., "en", "ja", "ko")
+  motiveTags  String[] // e.g., ["Local food", "Hidden gems"]
+
+  // Activity context (for detail/click/book events)
+  activityId     String?
+  activitySlotId String?
+  reservationId  String?
+
+  // UI/UX context
+  uiContext          Json? // Where in the app this happened, app version, etc.
+  recommendationRank Int? // Position in recommendation list when clicked
+  timeToClickMs      Int? // Time from view to click (useful for UX analysis)
+
+  // Relations
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  activity     Activity?     @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  activitySlot ActivitySlot? @relation(fields: [activitySlotId], references: [id], onDelete: SetNull)
+  reservation  Reservation?  @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId])
+  @@index([userId])
+  @@index([eventType])
+  @@index([areaCode])
+  @@index([activityId])
+  @@index([createdAt])
+  @@index([sessionId, createdAt])
+  @@index([eventType, createdAt])
+  @@map("gap_events")
+}
