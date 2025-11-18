@@ -239,6 +239,13 @@ enum GapEventType {
   CHANGE_FILTERS           // User changes filter settings
 }
 
+enum DeviceType {
+  MOBILE                   // Mobile phone (iOS/Android)
+  DESKTOP                  // Desktop computer
+  TABLET                   // Tablet device
+  OTHER                    // Unknown or other device type
+}
+
 model GapEvent {
   id        String       @id @default(cuid())
   createdAt DateTime     @default(now())
@@ -260,6 +267,14 @@ model GapEvent {
   language    String?
   motiveTags  String[]
 
+  // Device context (NEW)
+  deviceType DeviceType   @default(OTHER)
+  osFamily   String?      // e.g., "iOS", "Android", "Windows"
+
+  // Traffic attribution (NEW)
+  referrer  String?        // Where the user came from
+  partnerId String?        // Partner who drove this traffic
+
   // Activity context
   activityId     String?
   activitySlotId String?
@@ -275,6 +290,7 @@ model GapEvent {
   activity     Activity?     @relation(...)
   activitySlot ActivitySlot? @relation(...)
   reservation  Reservation?  @relation(...)
+  partner      Partner?      @relation(...)
 }
 ```
 
@@ -323,20 +339,38 @@ activityId String? // Not required
 Indexes optimize common query patterns:
 
 ```prisma
+// Single-column indexes
 @@index([sessionId])            // Session-based analysis
 @@index([userId])               // User behavior analysis
 @@index([eventType])            // Event type filtering
 @@index([areaCode])             // Geographic analysis
 @@index([activityId])           // Activity performance
+@@index([partnerId])            // Partner attribution (NEW)
 @@index([createdAt])            // Time-series queries
+
+// Composite indexes for analytics queries
 @@index([sessionId, createdAt]) // Session timelines
 @@index([eventType, createdAt]) // Event trends over time
+@@index([createdAt, eventType]) // Time-first filtering (NEW)
+@@index([areaCode, createdAt])  // Area performance over time (NEW)
+@@index([partnerId, createdAt]) // Partner ROI tracking (NEW)
+@@index([deviceType, createdAt])// Device analytics (NEW)
 ```
+
+**Index Strategy:**
+- **Time-first composites** (`createdAt, eventType`) support dashboard filters
+  - Queries typically filter by date range FIRST, then event type
+  - e.g., "Show CLICK_BOOK events in last 7 days"
+- **Attribution indexes** (`partnerId, createdAt`) enable partner analytics
+  - "Which partners drove the most bookings this month?"
+- **Device analytics** (`deviceType, createdAt`) for platform insights
+  - "Mobile vs desktop conversion rates this week"
 
 **Cost vs. Benefit:**
 - Indexes speed up reads but slow down writes
 - GapEvent is write-heavy but analytics are read-heavy
 - Indexes chosen based on actual analytics dashboard queries
+- New composites (NEW) optimize the enhanced dashboard with filters
 
 ### Field Reference
 
@@ -421,6 +455,107 @@ Indexes optimize common query patterns:
 - `"Nightlife"` - Evening activities
 - `"Family-friendly"` - Suitable for kids
 - `"Instagram-worthy"` - Photo opportunities
+
+#### Device Context (NEW)
+
+| Field | Type | Purpose | Example |
+|-------|------|---------|---------|
+| `deviceType` | Enum | Type of device used | `MOBILE`, `DESKTOP`, `TABLET`, `OTHER` |
+| `osFamily` | String? | Operating system family | `"iOS"`, `"Android"`, `"Windows"`, `"macOS"` |
+
+**Why track device context?**
+
+1. **UX Optimization**: Mobile vs desktop users behave differently
+   - Mobile users may prefer shorter activities (15-30 min)
+   - Desktop users may spend more time researching
+2. **Performance Analysis**: Identify platform-specific issues
+   - iOS app crashes vs Android stability
+   - Mobile web vs native app conversion differences
+3. **Personalization**: Tailor recommendations by platform
+   - Push notifications for mobile users
+   - Detailed itinerary planning for desktop users
+
+**DeviceType Detection Strategy:**
+```typescript
+// Client-side detection
+const getDeviceType = (): DeviceType => {
+  const ua = navigator.userAgent;
+  if (/(tablet|ipad|playbook|silk)|(android(?!.*mobi))/i.test(ua)) {
+    return 'TABLET';
+  }
+  if (/Mobile|Android|iP(hone|od)|IEMobile|BlackBerry|Kindle|Silk-Accelerated|(hpw|web)OS|Opera M(obi|ini)/.test(ua)) {
+    return 'MOBILE';
+  }
+  return 'DESKTOP';
+};
+```
+
+**osFamily Examples:**
+- `"iOS"` - iPhone/iPad (from navigator.platform or userAgent)
+- `"Android"` - Android devices
+- `"Windows"` - Windows PC/tablets
+- `"macOS"` - Mac computers
+- `"Linux"` - Linux desktop
+
+#### Traffic Attribution (NEW)
+
+| Field | Type | Purpose | Example |
+|-------|------|---------|---------|
+| `referrer` | String? | Traffic source/channel | `"hotel_qr"`, `"google_search"`, `"instagram_ad"` |
+| `partnerId` | String? | Partner who drove this traffic | ID of Partner model |
+
+**Why track attribution?**
+
+1. **Partner ROI**: Measure which partners drive quality traffic
+   - Hotel QR codes in Shibuya → high conversion?
+   - Tourist info centers → many views but low booking?
+2. **Marketing Attribution**: Understand acquisition channels
+   - Organic search vs paid ads
+   - Social media vs direct traffic
+3. **Revenue Sharing**: Fair compensation for traffic partners
+   - Partner gets credit for bookings from their referrals
+
+**Referrer Taxonomy** (Recommended standardized values):
+
+**Physical Channels:**
+- `"hotel_qr"` - QR code in hotel lobby
+- `"venue_qr"` - QR code at venue/attraction
+- `"tourist_info"` - Tourist information center
+- `"partner_flyer"` - Physical flyer/brochure
+
+**Digital Channels:**
+- `"google_search"` - Organic Google search
+- `"google_ads"` - Paid Google Ads
+- `"instagram_ad"` - Instagram advertising
+- `"facebook_ad"` - Facebook advertising
+- `"email_campaign"` - Email marketing
+- `"partner_website"` - Partner's website link
+- `"dmo_website"` - Destination marketing org
+
+**Direct:**
+- `"direct"` - Direct URL entry
+- `"app_store"` - Downloaded from app store
+- `null` - Unknown/not tracked
+
+**Partner Attribution Strategy:**
+```typescript
+// Example: Hotel partner gets credit for QR code scans
+await eventsClient.logEvent({
+  sessionId: getSessionId(),
+  eventType: 'OPEN_APP',
+  referrer: 'hotel_qr',
+  partnerId: 'partner_hotel_shibuya_123',
+  areaCode: 'SHIBUYA',
+});
+
+// Later, when user books:
+await eventsClient.logEvent({
+  eventType: 'COMPLETE_BOOKING',
+  sessionId: getSessionId(),
+  partnerId: 'partner_hotel_shibuya_123', // Same partner gets credit
+  reservationId: reservationId,
+});
+```
 
 #### Activity Context
 

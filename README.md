@@ -215,13 +215,55 @@ Accepts JSON payloads to log gap-time events.
 }
 ```
 
-### Usage Example
+### Usage Examples
+
+#### Using Convenience Methods (Recommended)
+
+The events client provides semantic helper methods with automatic defaults:
 
 ```typescript
-// Using the events client helper
+import { eventsClient } from '@gappy/core';
+
+// 1. Log when user views recommendations
+await eventsClient.logViewRecommendations({
+  areaCode: 'SHIBUYA',
+  motiveTags: ['Local food', 'Hidden gems'],
+  nationality: 'US',
+  language: 'en',
+});
+// Device type and OS are auto-detected
+// Session ID auto-managed via localStorage
+
+// 2. Log when user clicks an activity card
+await eventsClient.logActivityClick({
+  activityId: 'activity_123',
+  recommendationRank: 2,      // Position in list
+  timeToClickMs: 3500,        // Time since recommendations shown
+});
+
+// 3. Log when user clicks "Book" button
+await eventsClient.logBookingClick({
+  activityId: 'activity_123',
+  activitySlotId: 'slot_456',
+});
+
+// 4. Log when booking is completed
+await eventsClient.logCompleteBooking({
+  reservationId: 'res_789',
+  activityId: 'activity_123',
+  activitySlotId: 'slot_456',
+  partnerId: 'partner_hotel_123', // Attribution credit
+});
+```
+
+#### Using the Low-Level API
+
+For full control, use the base `logEvent` method:
+
+```typescript
 import { eventsClient, getSessionId } from '@gappy/core';
 
-// Log a view event
+// Manual event logging
 await eventsClient.logEvent({
   sessionId: getSessionId(),
   userId: user?.id,
@@ -232,25 +274,31 @@ await eventsClient.logEvent({
   nationality: 'US',
   language: 'en',
   motiveTags: ['Local food', 'Hidden gems'],
+  deviceType: 'MOBILE',
+  osFamily: 'iOS',
+  referrer: 'hotel_qr',
+  partnerId: 'partner_hotel_123',
   uiContext: {
     screen: 'home',
     appVersion: '1.0.0',
   },
 });
+```
 
-// Log a click event with ranking
-await eventsClient.logEvent({
-  sessionId: getSessionId(),
-  userId: user?.id,
-  eventType: 'CLICK_BOOK',
-  areaCode: 'SHIBUYA',
-  activityId: 'activity_123',
-  activitySlotId: 'slot_456',
-  recommendationRank: 2,
-  timeToClickMs: 3500,
-  uiContext: {
-    screen: 'recommendations',
-  },
+#### Device Detection
+
+The client auto-detects device information, but you can override:
+
+```typescript
+import { detectDeviceType, detectOsFamily } from '@gappy/core';
+
+const deviceType = detectDeviceType(); // 'MOBILE' | 'DESKTOP' | 'TABLET' | 'OTHER'
+const osFamily = detectOsFamily();     // 'iOS' | 'Android' | 'Windows' | ...
+
+await eventsClient.logViewRecommendations({
+  deviceType,  // Explicitly specify if needed
+  osFamily,
+  // ... other params
 });
 ```
 

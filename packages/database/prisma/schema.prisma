@@ -40,6 +40,7 @@ model Partner {
 
   venues     Venue[]
   activities Activity[]
+  gapEvents  GapEvent[]
 
   @@index([email])
   @@map("partners")
@@ -152,6 +153,13 @@ enum GapEventType {
   CHANGE_FILTERS
 }
 
+enum DeviceType {
+  MOBILE
+  DESKTOP
+  TABLET
+  OTHER
+}
+
 model GapEvent {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -173,6 +181,14 @@ model GapEvent {
   language    String? // ISO language code (e.g., "en", "ja", "ko")
   motiveTags  String[] // e.g., ["Local food", "Hidden gems"]
 
+  // Device context
+  deviceType DeviceType @default(OTHER)
+  osFamily   String? // e.g., "iOS", "Android", "Windows", "macOS"
+
+  // Traffic attribution
+  referrer  String? // e.g., "hotel_qr", "shibuya_dmo_site", "google_search"
+  partnerId String? // Attribution to partner who drove this traffic
+
   // Activity context (for detail/click/book events)
   activityId     String?
   activitySlotId String?
@@ -188,14 +204,20 @@ model GapEvent {
   activity     Activity?     @relation(fields: [activityId], references: [id], onDelete: SetNull)
   activitySlot ActivitySlot? @relation(fields: [activitySlotId], references: [id], onDelete: SetNull)
   reservation  Reservation?  @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  partner      Partner?      @relation(fields: [partnerId], references: [id], onDelete: SetNull)
 
   @@index([sessionId])
   @@index([userId])
   @@index([eventType])
   @@index([areaCode])
   @@index([activityId])
+  @@index([partnerId])
   @@index([createdAt])
   @@index([sessionId, createdAt])
   @@index([eventType, createdAt])
+  @@index([createdAt, eventType])
+  @@index([areaCode, createdAt])
+  @@index([partnerId, createdAt])
+  @@index([deviceType, createdAt])
   @@map("gap_events")
 }
